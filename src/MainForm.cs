@@ -40,7 +40,7 @@ namespace Xhu
 
     class MainForm : Form
     {
-        const string Version = "2.0.0";
+        const string Version = "2.0.1";
         readonly bool admin;
         readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XHU", "Robocopy");
         string ProfileDir { get { return Path.Combine(dataDir, "Profiler"); } }

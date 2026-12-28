@@ -1,0 +1,51 @@
+name: Bygg XHU Robocopy
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bygg exe
+        shell: powershell
+        run: .\build.ps1
+      - name: Testa att fönstret startar
+        shell: powershell
+        run: |
+          $p = Start-Process dist\XHU-Robocopy.exe -PassThru
+          Start-Sleep -Seconds 6
+          if ($p.HasExited) { throw "Fönstret stängdes direkt (kod $($p.ExitCode))" }
+          $p.Kill()
+      - name: Testa robocopy-kedjan
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force C:\xtest\src\a\b | Out-Null
+          'hej' | Set-Content C:\xtest\src\a\b\fil.txt
+          robocopy C:\xtest\src C:\xtest\dst /E /MT:4 /BYTES /NP /NDL /FP /UNILOG:C:\xtest\log.txt /TEE
+          if ($LASTEXITCODE -ge 8) { throw "robocopy misslyckades: $LASTEXITCODE" }
+          if (-not (Test-Path C:\xtest\dst\a\b\fil.txt)) { throw 'Filen kopierades inte' }
+          Get-Content C:\xtest\log.txt -Encoding Unicode | Select-Object -Last 12
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XHU-Robocopy
+          path: dist/XHU-Robocopy.exe
+      # Tagga vX.Y.Z på GitHub så läggs exe-filen till som release automatiskt.
+      - name: Publicera release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $hash = (Get-FileHash dist\XHU-Robocopy.exe -Algorithm SHA256).Hash
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -ne 0) { gh release create $env:GITHUB_REF_NAME --title "XHU Robocopy $env:GITHUB_REF_NAME" --notes "SHA256: $hash" }
+          gh release upload $env:GITHUB_REF_NAME dist\XHU-Robocopy.exe --clobber
+          exit $LASTEXITCODE
